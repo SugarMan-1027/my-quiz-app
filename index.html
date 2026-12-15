@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>写真から自動クイズメーカー</title>
+  <style>
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", sans-serif;
+      max-width: 640px;
+      margin: 1.5rem auto;
+      padding: 0 1rem;
+      line-height: 1.6;
+      color: #222;
+    }
+    .upload-box {
+      border: 2px dashed #94a3b8;
+      border-radius: 12px;
+      padding: 2rem 1rem;
+      text-align: center;
+      background: #f8fafc;
+    }
+    .btn-primary {
+      background: #2563eb;
+      color: #fff;
+      border: none;
+      padding: 0.85rem 1.5rem;
+      font-size: 1rem;
+      border-radius: 8px;
+      cursor: pointer;
+      margin-top: 1rem;
+      width: 100%;
+      max-width: 280px;
+    }
+    .btn-primary:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+    .header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 1rem;
+      color: #555;
+    }
+    .topic-badge {
+      background: #eef2ff;
+      color: #3730a3;
+      padding: 0.2rem 0.6rem;
+      border-radius: 999px;
+      font-size: 0.85rem;
+      font-weight: bold;
+    }
+    .option-btn {
+      display: block;
+      width: 100%;
+      text-align: left;
+      padding: 0.9rem 1rem;
+      margin: 0.5rem 0;
+      font-size: 1rem;
+      background: #fff;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      cursor: pointer;
+    }
+    .correct { background: #dcfce7 !important; border-color: #16a34a !important; font-weight: bold; }
+    .wrong { background: #fee2e2 !important; border-color: #dc2626 !important; }
+    .explanation {
+      margin-top: 1rem;
+      padding: 1rem;
+      background: #f4f6f8;
+      border-left: 4px solid #2563eb;
+      border-radius: 6px;
+    }
+    .controls { margin-top: 1.5rem; display: flex; gap: 0.75rem; flex-wrap: wrap; }
+  </style>
+</head>
+<body>
+
+  <div id="uploadScreen" class="upload-box">
+    <h2>プリント・教科書の写真からクイズ作成</h2>
+    <p>スマホのカメラや写真から自動で4択問題を作ります</p>
+    <input type="file" id="imageInput" accept="image/*" />
+    <br />
+    <button id="generateBtn" class="btn-primary">問題を作成する</button>
+    <p id="statusText" style="margin-top: 1rem; color: #2563eb; font-weight: bold;"></p>
+  </div>
+
+  <div id="quizScreen" style="display: none;">
+    <div class="header">
+      <span id="progress">第 1 / 1 問</span>
+      <span id="topic" class="topic-badge">テーマ</span>
+    </div>
+    <h2 id="questionText"></h2>
+    <div id="optionsArea"></div>
+    <div id="explanationBox" class="explanation" style="display: none;"></div>
+    <div class="controls">
+      <button id="nextBtn" class="btn-primary" disabled>次の問題へ</button>
+      <button id="reviewBtn" class="btn-primary" style="background: #475569;" disabled>復習モード（0問）</button>
+      <button id="resetBtn" class="btn-primary" style="background: #94a3b8;">別の画像でやる</button>
+    </div>
+  </div>
+
+  <script>
+    let questions = [];
+    let wrongQuestions = [];
+    let currentIndex = 0;
+    let isAnswered = false;
+
+    const uploadScreen = document.getElementById("uploadScreen");
+    const quizScreen = document.getElementById("quizScreen");
+    const imageInput = document.getElementById("imageInput");
+    const generateBtn = document.getElementById("generateBtn");
+    const statusText = document.getElementById("statusText");
+
+    const progressEl = document.getElementById("progress");
+    const topicEl = document.getElementById("topic");
+    const questionEl = document.getElementById("questionText");
+    const optionsEl = document.getElementById("optionsArea");
+    const explanationEl = document.getElementById("explanationBox");
+    const nextBtn = document.getElementById("nextBtn");
+    const reviewBtn = document.getElementById("reviewBtn");
+    const resetBtn = document.getElementById("resetBtn");
+
+    function parseQuizJson(rawText) {
+      const clean = rawText
+        .replace(/```json/gi, "")
+        .replace(/```/g, "")
+        .trim();
+      const start = clean.indexOf("[");
+      const end = clean.lastIndexOf("]");
+      if (start === -1 || end === -1 || end < start) {
+        throw new Error("AIの返答がJSON形式ではありませんでした。");
+      }
+      return JSON.parse(clean.slice(start, end + 1));
+    }
+
+    generateBtn.addEventListener("click", async () => {
+      const file = imageInput.files[0];
+      if (!file) {
+        alert("先に画像ファイルを選んでください！");
+        return;
+      }
+
+      generateBtn.disabled = true;
+      statusText.textContent = "画像を送信してAIが問題を作成中（10〜20秒ほどかかります）...";
+
+      try {
+        const formData = new FormData();
+        formData.append("file", file);
+        formData.append("user", "mobile-quiz-user");
+
+        const res = await fetch("/.netlify/functions/quiz", {
+          method: "POST",
+          body: formData
+        });
+
+        const data = await res.json();
+        if (!res.ok) {
+          throw new Error(data.error || `通信エラー (${res.status})`);
+        }
+
+        questions = parseQuizJson(data.answer);
+        wrongQuestions = [];
+        currentIndex = 0;
+
+        uploadScreen.style.display = "none";
+        quizScreen.style.display = "block";
+        renderQuestion();
+      } catch (err) {
+        console.error(err);
+        statusText.textContent = `エラー: ${err.message}`;
+      } finally {
+        generateBtn.disabled = false;
+      }
+    });
+
+    function renderQuestion() {
+      isAnswered = false;
+      nextBtn.disabled = true;
+      explanationEl.style.display = "none";
+
+      const q = questions[currentIndex];
+      progressEl.textContent = `第 ${currentIndex + 1} / ${questions.length} 問`;
+      topicEl.textContent = q.topic || "学習クイズ";
+      questionEl.textContent = q.question;
+      optionsEl.innerHTML = "";
+
+      q.options.forEach((optText, idx) => {
+        const btn = document.createElement("button");
+        btn.className = "option-btn";
+        btn.textContent = `${idx + 1}. ${optText}`;
+        btn.addEventListener("click", () => handleAnswer(idx, btn, q));
+        optionsEl.appendChild(btn);
+      });
+    }
+
+    function handleAnswer(selectedIdx, clickedBtn, q) {
+      if (isAnswered) return;
+      isAnswered = true;
+
+      const allButtons = optionsEl.querySelectorAll("button");
+      allButtons.forEach((b) => (b.disabled = true));
+
+      if (selectedIdx === q.answerIndex) {
+        clickedBtn.classList.add("correct");
+        explanationEl.innerHTML = `<strong>正解！</strong><br>${q.explanation}`;
+      } else {
+        clickedBtn.classList.add("wrong");
+        allButtons[q.answerIndex].classList.add("correct");
+        explanationEl.innerHTML = `<strong>不正解</strong>（正解：${q.options[q.answerIndex]}）<br>${q.explanation}`;
+        if (!wrongQuestions.some((item) => item.id === q.id)) {
+          wrongQuestions.push(q);
+          reviewBtn.disabled = false;
+          reviewBtn.textContent = `復習モード（${wrongQuestions.length}問）`;
+        }
+      }
+
+      explanationEl.style.display = "block";
+      nextBtn.disabled = false;
+    }
+
+    nextBtn.addEventListener("click", () => {
+      if (currentIndex + 1 < questions.length) {
+        currentIndex += 1;
+        renderQuestion();
+      } else {
+        questionEl.textContent = "全問終了！おつかれさまでした。";
+        optionsEl.innerHTML = "";
+        explanationEl.style.display = "none";
+        nextBtn.disabled = true;
+      }
+    });
+
+    reviewBtn.addEventListener("click", () => {
+      if (wrongQuestions.length === 0) return;
+      questions = [...wrongQuestions];
+      wrongQuestions = [];
+      currentIndex = 0;
+      reviewBtn.disabled = true;
+      reviewBtn.textContent = "復習モード（0問）";
+      renderQuestion();
+    });
+
+    resetBtn.addEventListener("click", () => {
+      quizScreen.style.display = "none";
+      uploadScreen.style.display = "block";
+      statusText.textContent = "";
+      imageInput.value = "";
+    });
+  </script>
+</body>
+</html>
