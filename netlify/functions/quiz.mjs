@@ -46,7 +46,13 @@ export default async (req) => {
 
     const uploadData = await uploadRes.json();
 
-    // 2. Difyに問題を作成させる
+    // 2. Difyに問題を作成させる（inputs.files に配列で渡す）
+    const fileItem = {
+      type: "image",
+      transfer_method: "local_file",
+      upload_file_id: uploadData.id,
+    };
+
     const chatRes = await fetch(`${DIFY_BASE_URL}/chat-messages`, {
       method: "POST",
       headers: {
@@ -54,17 +60,13 @@ export default async (req) => {
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
-        inputs: {},
+        inputs: {
+          files: [fileItem],
+        },
         query: "この画像から問題を作成してください",
         response_mode: "blocking",
         user: userId,
-        files: [
-          {
-            type: "image",
-            transfer_method: "local_file",
-            upload_file_id: uploadData.id,
-          },
-        ],
+        files: [fileItem],
       }),
     });
 
