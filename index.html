@@ -83,7 +83,7 @@
     <input type="file" id="imageInput" accept="image/*" />
     <br />
     <button id="generateBtn" class="btn-primary">問題を作成する</button>
-    <p id="statusText" style="margin-top: 1rem; color: #2563eb; font-weight: bold;"></p>
+    <p id="statusText" style="margin-top: 1rem; color: #2563eb; font-weight: bold; white-space: pre-line;"></p>
   </div>
 
   <div id="quizScreen" style="display: none;">
@@ -155,9 +155,17 @@
           body: formData
         });
 
-        const data = await res.json();
+        const text = await res.text();
+        let data;
+        try {
+          data = JSON.parse(text);
+        } catch {
+          throw new Error(`サーバーエラー (${res.status}): ${text.slice(0, 120)}`);
+        }
+
         if (!res.ok) {
-          throw new Error(data.error || `通信エラー (${res.status})`);
+          const detail = data.detail ? `\n詳細: ${data.detail}` : "";
+          throw new Error((data.error || `通信エラー (${res.status})`) + detail);
         }
 
         questions = parseQuizJson(data.answer);
