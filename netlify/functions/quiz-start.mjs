@@ -19,6 +19,10 @@ export default async (req) => {
   try {
     const incomingForm = await req.formData();
     const file = incomingForm.get("file");
+    const rawCount = Number(incomingForm.get("questionCount"));
+    const questionCount = Number.isFinite(rawCount)
+      ? Math.min(40, Math.max(1, Math.round(rawCount)))
+      : 20;
 
     if (!file) {
       return new Response(
@@ -51,7 +55,7 @@ export default async (req) => {
 
     const uploadData = JSON.parse(uploadText);
 
-    // 2. バックグラウンド関数を起動
+    // 2. バックグラウンド関数を起動（questionCount も渡す）
     const bgUrl = new URL("/.netlify/functions/quiz-background", req.url).toString();
     const bgRes = await fetch(bgUrl, {
       method: "POST",
@@ -60,6 +64,7 @@ export default async (req) => {
         jobId,
         userId: jobUserId,
         uploadFileId: uploadData.id,
+        questionCount,
       }),
     });
 
@@ -76,6 +81,7 @@ export default async (req) => {
     return new Response(
       JSON.stringify({
         jobId,
+        questionCount,
         bgStatus: bgRes.status,
       }),
       {
