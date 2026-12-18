@@ -28,6 +28,7 @@ export default async (req) => {
       );
     }
 
+    // Difyへ画像をアップロード
     const uploadForm = new FormData();
     uploadForm.append("file", file);
     uploadForm.append("user", userId);
@@ -49,6 +50,7 @@ export default async (req) => {
     const uploadData = JSON.parse(uploadText);
     const jobId = crypto.randomUUID();
 
+    // バックグラウンド関数を起動
     const origin = new URL(req.url).origin;
     fetch(`${origin}/.netlify/functions/quiz-background`, {
       method: "POST",
@@ -62,21 +64,14 @@ export default async (req) => {
       console.error("バックグラウンド起動エラー:", err);
     });
 
-    return new Response(
-      JSON.stringify({
-        jobId,
-        debug: "upload_ok",
-        uploadFileId: uploadData.id,
-      }),
-      {
-        status: 202,
-        headers: { "Content-Type": "application/json" },
-      }
-    );
+    return new Response(JSON.stringify({ jobId }), {
+      status: 202,
+      headers: { "Content-Type": "application/json" },
+    });
   } catch (err) {
-    console.error("quiz-start 例外:", err);
+    console.error("quiz-start エラー:", err);
     return new Response(
-      JSON.stringify({ error: `例外発生: ${err?.message || String(err)}` }),
+      JSON.stringify({ error: err?.message || "quiz-start サーバー内部エラー" }),
       { status: 500, headers: { "Content-Type": "application/json" } }
     );
   }
