@@ -19,6 +19,12 @@ export default async (req) => {
       return new Response("Bad Request", { status: 400 });
     }
 
+    const promptText = [
+      "添付された画像の内容をもとに、4択クイズを必ずちょうど20問作成してください。",
+      "問題数を省略したり少なくしたりせず、第1問から第20問まで漏れなく出力してください。",
+      "出力はJSON形式で、各問題に問題文・選択肢・正解・解説を含めてください。",
+    ].join("\n");
+
     const chatRes = await fetch(`${DIFY_BASE_URL}/chat-messages`, {
       method: "POST",
       headers: {
@@ -27,7 +33,7 @@ export default async (req) => {
       },
       body: JSON.stringify({
         inputs: {},
-        query: "この画像から問題を作成してください",
+        query: promptText,
         response_mode: "blocking",
         user: userId,
         files: [
