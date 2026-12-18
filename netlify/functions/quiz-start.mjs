@@ -1,14 +1,3 @@
-import { getStore } from "@netlify/blobs";
-
-function createQuizStore() {
-  const siteID = process.env.NETLIFY_SITE_ID || process.env.SITE_ID;
-  const token = process.env.NETLIFY_API_TOKEN || process.env.NETLIFY_BLOBS_TOKEN;
-  if (siteID && token) {
-    return getStore({ name: "quiz-jobs", siteID, token });
-  }
-  return getStore("quiz-jobs");
-}
-
 export default async (req) => {
   if (req.method !== "POST") {
     return new Response(JSON.stringify({ error: "Method Not Allowed" }), {
@@ -27,7 +16,6 @@ export default async (req) => {
     );
   }
 
-  let step = "formData解析";
   try {
     const incomingForm = await req.formData();
     const file = incomingForm.get("file");
@@ -40,7 +28,6 @@ export default async (req) => {
       );
     }
 
-    step = "Dify画像アップロード";
     const uploadForm = new FormData();
     uploadForm.append("file", file);
     uploadForm.append("user", userId);
@@ -51,27 +38,17 @@ export default async (req) => {
       body: uploadForm,
     });
 
+    const uploadText = await uploadRes.text();
     if (!uploadRes.ok) {
-      const errText = await uploadRes.text();
       return new Response(
-        JSON.stringify({ error: `画像アップロード失敗 (${uploadRes.status}): ${errText}` }),
+        JSON.stringify({ error: `画像アップロード失敗 (${uploadRes.status}): ${uploadText}` }),
         { status: 500, headers: { "Content-Type": "application/json" } }
       );
     }
 
-    const uploadData = await uploadRes.json();
-
-    step = "Netlify Blobs保存";
+    const uploadData = JSON.parse(uploadText);
     const jobId = crypto.randomUUID();
-    const store = createQuizStore();
-    await store.setJSON(jobId, {
-      status: "processing",
-      createdAt: Date.now(),
-      answer: null,
-      error: null,
-    });
 
-    step = "バックグラウンド起動";
     const origin = new URL(req.url).origin;
     fetch(`${origin}/.netlify/functions/quiz-background`, {
       method: "POST",
@@ -85,14 +62,21 @@ export default async (req) => {
       console.error("バックグラウンド起動エラー:", err);
     });
 
-    return new Response(JSON.stringify({ jobId }), {
-      status: 202,
-      headers: { "Content-Type": "application/json" },
-    });
-  } catch (err) {
-    console.error(`quiz-start エラー [${step}]:`, err);
     return new Response(
-      JSON.stringify({ error: `[${step}] ${err?.message || "サーバー内部エラー"}` }),
+      JSON.stringify({
+        jobId,
+        debug: "upload_ok",
+        uploadFileId: uploadData.id,
+      }),
+      {
+        status: 202,
+        headers: { "Content-Type": "application/json" },
+      }
+    );
+  } catch (err) {
+    console.error("quiz-start 例外:", err);
+    return new Response(
+      JSON.stringify({ error: `例外発生: ${err?.message || String(err)}` }),
       { status: 500, headers: { "Content-Type": "application/json" } }
     );
   }
