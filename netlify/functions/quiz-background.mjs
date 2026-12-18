@@ -1,5 +1,3 @@
-import { getStore } from "@netlify/blobs";
-
 export default async (req) => {
   if (req.method !== "POST") {
     return new Response("Method Not Allowed", { status: 405 });
@@ -7,17 +5,17 @@ export default async (req) => {
 
   const DIFY_API_KEY = process.env.DIFY_API_KEY;
   const DIFY_BASE_URL = process.env.DIFY_BASE_URL || "https://api.dify.ai/v1";
-  const store = getStore("quiz-jobs");
 
-  let jobId = null;
+  if (!DIFY_API_KEY) {
+    console.error("DIFY_API_KEY が未設定です。");
+    return new Response("Missing API Key", { status: 500 });
+  }
 
   try {
     const body = await req.json();
-    jobId = body.jobId;
-    const userId = body.userId || "web-user-01";
-    const uploadFileId = body.uploadFileId;
+    const { userId, uploadFileId } = body;
 
-    if (!jobId || !uploadFileId) {
+    if (!userId || !uploadFileId) {
       return new Response("Bad Request", { status: 400 });
     }
 
@@ -44,30 +42,13 @@ export default async (req) => {
 
     if (!chatRes.ok) {
       const errText = await chatRes.text();
-      await store.setJSON(jobId, {
-        status: "error",
-        error: `問題作成API失敗 (${chatRes.status}): ${errText}`,
-      });
-      return new Response("Error saved", { status: 200 });
+      console.error(`Dify chat-messages 失敗 (${chatRes.status}):`, errText);
+      return new Response("Dify Error", { status: 200 });
     }
-
-    const chatData = await chatRes.json();
-
-    await store.setJSON(jobId, {
-      status: "completed",
-      answer: chatData.answer,
-      error: null,
-      completedAt: Date.now(),
-    });
 
     return new Response("OK", { status: 200 });
   } catch (err) {
-    if (jobId) {
-      await store.setJSON(jobId, {
-        status: "error",
-        error: err.message || "バックグラウンド処理中にエラーが発生しました。",
-      });
-    }
+    console.error("quiz-background 例外:", err);
     return new Response("Error", { status: 500 });
   }
 };
