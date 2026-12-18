@@ -83,7 +83,7 @@
     <input type="file" id="imageInput" accept="image/*" />
     <br />
     <button id="generateBtn" class="btn-primary">問題を作成する</button>
-    <p id="statusText" style="margin-top: 1rem; color: #2563eb; font-weight: bold; white-space: pre-line;"></p>
+    <p id="statusText" style="margin-top: 1rem; color: #2563eb; font-weight: bold;"></p>
   </div>
 
   <div id="quizScreen" style="display: none;">
@@ -135,6 +135,35 @@
       return JSON.parse(clean.slice(start, end + 1));
     }
 
+    function sleep(ms) {
+      return new Promise((resolve) => setTimeout(resolve, ms));
+    }
+
+    async function pollQuizStatus(jobId, startTime) {
+      const maxWaitMs = 10 * 60 * 1000; // 最大10分まで待機
+      while (Date.now() - startTime < maxWaitMs) {
+        await sleep(3000);
+        const elapsedSec = Math.floor((Date.now() - startTime) / 1000);
+        statusText.textContent = `AIが問題を作成中です（経過: ${elapsedSec}秒 / 2〜4分ほどかかることがあります）...`;
+
+        const statusRes = await fetch(`/.netlify/functions/quiz-status?jobId=${encodeURIComponent(jobId)}`);
+        const statusData = await statusRes.json();
+
+        if (!statusRes.ok) {
+          throw new Error(statusData.error || `状態確認エラー (${statusRes.status})`);
+        }
+
+        if (statusData.status === "completed") {
+          return statusData.answer;
+        }
+
+        if (statusData.status === "error") {
+          throw new Error(statusData.error || "クイズ作成中にエラーが発生しました。");
+        }
+      }
+      throw new Error("作成に時間がかかりすぎたためタイムアウトしました。");
+    }
+
     generateBtn.addEventListener("click", async () => {
       const file = imageInput.files[0];
       if (!file) {
@@ -143,32 +172,26 @@
       }
 
       generateBtn.disabled = true;
-      statusText.textContent = "画像を送信してAIが問題を作成中（10〜20秒ほどかかります）...";
+      const startTime = Date.now();
+      statusText.textContent = "画像をアップロードして処理を開始しています...";
 
       try {
         const formData = new FormData();
         formData.append("file", file);
         formData.append("user", "mobile-quiz-user");
 
-        const res = await fetch("/.netlify/functions/quiz", {
+        const startRes = await fetch("/.netlify/functions/quiz-start", {
           method: "POST",
           body: formData
         });
 
-        const text = await res.text();
-        let data;
-        try {
-          data = JSON.parse(text);
-        } catch {
-          throw new Error(`サーバーエラー (${res.status}): ${text.slice(0, 120)}`);
+        const startData = await startRes.json();
+        if (!startRes.ok || !startData.jobId) {
+          throw new Error(startData.error || `開始エラー (${startRes.status})`);
         }
 
-        if (!res.ok) {
-          const detail = data.detail ? `\n詳細: ${data.detail}` : "";
-          throw new Error((data.error || `通信エラー (${res.status})`) + detail);
-        }
-
-        questions = parseQuizJson(data.answer);
+        const answerText = await pollQuizStatus(startData.jobId, startTime);
+        questions = parseQuizJson(answerText);
         wrongQuestions = [];
         currentIndex = 0;
 
