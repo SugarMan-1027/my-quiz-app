@@ -30,7 +30,7 @@ export default async (req) => {
     const jobId = crypto.randomUUID();
     const jobUserId = `quiz-${jobId}`;
 
-    // Difyへ画像をアップロード
+    // 1. Difyへ画像をアップロード
     const uploadForm = new FormData();
     uploadForm.append("file", file);
     uploadForm.append("user", jobUserId);
@@ -51,9 +51,9 @@ export default async (req) => {
 
     const uploadData = JSON.parse(uploadText);
 
-    // バックグラウンド関数を起動
-    const origin = new URL(req.url).origin;
-    fetch(`${origin}/.netlify/functions/quiz-background`, {
+    // 2. バックグラウンド関数を起動
+    const bgUrl = new URL("/.netlify/functions/quiz-background", req.url).toString();
+    const bgRes = await fetch(bgUrl, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -61,14 +61,28 @@ export default async (req) => {
         userId: jobUserId,
         uploadFileId: uploadData.id,
       }),
-    }).catch((err) => {
-      console.error("バックグラウンド起動エラー:", err);
     });
 
-    return new Response(JSON.stringify({ jobId }), {
-      status: 202,
-      headers: { "Content-Type": "application/json" },
-    });
+    const bgText = await bgRes.text();
+    if (!bgRes.ok) {
+      return new Response(
+        JSON.stringify({
+          error: `バックグラウンド起動失敗 (${bgRes.status}): ${bgText}`,
+        }),
+        { status: 500, headers: { "Content-Type": "application/json" } }
+      );
+    }
+
+    return new Response(
+      JSON.stringify({
+        jobId,
+        bgStatus: bgRes.status,
+      }),
+      {
+        status: 202,
+        headers: { "Content-Type": "application/json" },
+      }
+    );
   } catch (err) {
     console.error("quiz-start エラー:", err);
     return new Response(
