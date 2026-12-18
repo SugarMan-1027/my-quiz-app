@@ -14,14 +14,18 @@ export default async (req) => {
   try {
     const body = await req.json();
     const { userId, uploadFileId } = body;
+    const rawCount = Number(body?.questionCount);
+    const questionCount = Number.isFinite(rawCount)
+      ? Math.min(40, Math.max(1, Math.round(rawCount)))
+      : 20;
 
     if (!userId || !uploadFileId) {
       return new Response("Bad Request", { status: 400 });
     }
 
     const promptText = [
-      "添付された画像の内容をもとに、4択クイズを必ずちょうど30問作成してください。",
-      "問題数を省略したり少なくしたりせず、第1問から第30問まで漏れなく出力してください。",
+      `添付された画像の内容をもとに、4択クイズを必ずちょうど${questionCount}問作成してください。`,
+      `問題数を省略したり少なくしたりせず、第1問から第${questionCount}問まで漏れなく出力してください。`,
       "正解の選択肢番号（1・2・3・4）は全問題で均等になるようにランダムに分散させてください。すべて同じ番号に偏らないようにしてください。",
       "解説は各問題につき1〜2文で簡潔にまとめてください。",
       "出力はJSON形式で、各問題に問題文・選択肢・正解・解説を含めてください。",
