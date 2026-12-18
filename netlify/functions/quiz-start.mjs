@@ -19,7 +19,6 @@ export default async (req) => {
   try {
     const incomingForm = await req.formData();
     const file = incomingForm.get("file");
-    const userId = incomingForm.get("user") || "web-user-01";
 
     if (!file) {
       return new Response(
@@ -28,10 +27,13 @@ export default async (req) => {
       );
     }
 
+    const jobId = crypto.randomUUID();
+    const jobUserId = `quiz-${jobId}`;
+
     // Difyへ画像をアップロード
     const uploadForm = new FormData();
     uploadForm.append("file", file);
-    uploadForm.append("user", userId);
+    uploadForm.append("user", jobUserId);
 
     const uploadRes = await fetch(`${DIFY_BASE_URL}/files/upload`, {
       method: "POST",
@@ -48,7 +50,6 @@ export default async (req) => {
     }
 
     const uploadData = JSON.parse(uploadText);
-    const jobId = crypto.randomUUID();
 
     // バックグラウンド関数を起動
     const origin = new URL(req.url).origin;
@@ -57,7 +58,7 @@ export default async (req) => {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         jobId,
-        userId,
+        userId: jobUserId,
         uploadFileId: uploadData.id,
       }),
     }).catch((err) => {
