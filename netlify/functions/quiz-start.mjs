@@ -27,6 +27,7 @@ export default async (req) => {
     );
   }
 
+  let step = "formData解析";
   try {
     const incomingForm = await req.formData();
     const file = incomingForm.get("file");
@@ -39,7 +40,7 @@ export default async (req) => {
       );
     }
 
-    // 1. Difyへ画像をアップロード
+    step = "Dify画像アップロード";
     const uploadForm = new FormData();
     uploadForm.append("file", file);
     uploadForm.append("user", userId);
@@ -53,14 +54,14 @@ export default async (req) => {
     if (!uploadRes.ok) {
       const errText = await uploadRes.text();
       return new Response(
-        JSON.stringify({ error: `画像アップロード失敗: ${uploadRes.status}`, detail: errText }),
-        { status: uploadRes.status, headers: { "Content-Type": "application/json" } }
+        JSON.stringify({ error: `画像アップロード失敗 (${uploadRes.status}): ${errText}` }),
+        { status: 500, headers: { "Content-Type": "application/json" } }
       );
     }
 
     const uploadData = await uploadRes.json();
 
-    // 2. ジョブIDを発行して「処理中」を保存
+    step = "Netlify Blobs保存";
     const jobId = crypto.randomUUID();
     const store = createQuizStore();
     await store.setJSON(jobId, {
@@ -70,7 +71,7 @@ export default async (req) => {
       error: null,
     });
 
-    // 3. バックグラウンド関数を裏で起動（終わるのを待たずにすぐ返す）
+    step = "バックグラウンド起動";
     const origin = new URL(req.url).origin;
     fetch(`${origin}/.netlify/functions/quiz-background`, {
       method: "POST",
@@ -89,9 +90,9 @@ export default async (req) => {
       headers: { "Content-Type": "application/json" },
     });
   } catch (err) {
-    console.error("quiz-start エラー:", err);
+    console.error(`quiz-start エラー [${step}]:`, err);
     return new Response(
-      JSON.stringify({ error: err?.message || "quiz-start サーバー内部エラー" }),
+      JSON.stringify({ error: `[${step}] ${err?.message || "サーバー内部エラー"}` }),
       { status: 500, headers: { "Content-Type": "application/json" } }
     );
   }
