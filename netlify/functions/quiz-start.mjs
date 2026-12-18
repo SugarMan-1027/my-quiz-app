@@ -1,8 +1,20 @@
 import { getStore } from "@netlify/blobs";
 
-export default async (req, context) => {
+function createQuizStore() {
+  const siteID = process.env.NETLIFY_SITE_ID || process.env.SITE_ID;
+  const token = process.env.NETLIFY_API_TOKEN || process.env.NETLIFY_BLOBS_TOKEN;
+  if (siteID && token) {
+    return getStore({ name: "quiz-jobs", siteID, token });
+  }
+  return getStore("quiz-jobs");
+}
+
+export default async (req) => {
   if (req.method !== "POST") {
-    return new Response("Method Not Allowed", { status: 405 });
+    return new Response(JSON.stringify({ error: "Method Not Allowed" }), {
+      status: 405,
+      headers: { "Content-Type": "application/json" },
+    });
   }
 
   const DIFY_API_KEY = process.env.DIFY_API_KEY;
@@ -48,9 +60,9 @@ export default async (req, context) => {
 
     const uploadData = await uploadRes.json();
 
-    // 2. ジョブを作成して初期状態を保存
+    // 2. ジョブIDを発行して「処理中」を保存
     const jobId = crypto.randomUUID();
-    const store = getStore("quiz-jobs");
+    const store = createQuizStore();
     await store.setJSON(jobId, {
       status: "processing",
       createdAt: Date.now(),
@@ -58,7 +70,7 @@ export default async (req, context) => {
       error: null,
     });
 
-    // 3. バックグラウンド関数を起動（完了を待たずにすぐ返す）
+    // 3. バックグラウンド関数を裏で起動（終わるのを待たずにすぐ返す）
     const origin = new URL(req.url).origin;
     fetch(`${origin}/.netlify/functions/quiz-background`, {
       method: "POST",
@@ -77,8 +89,9 @@ export default async (req, context) => {
       headers: { "Content-Type": "application/json" },
     });
   } catch (err) {
+    console.error("quiz-start エラー:", err);
     return new Response(
-      JSON.stringify({ error: err.message || "サーバー内部エラー" }),
+      JSON.stringify({ error: err?.message || "quiz-start サーバー内部エラー" }),
       { status: 500, headers: { "Content-Type": "application/json" } }
     );
   }
